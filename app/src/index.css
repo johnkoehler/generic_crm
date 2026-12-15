@@ -1,0 +1,8 @@
+@import "tailwindcss";
+
+body { @apply bg-slate-50 text-slate-800 antialiased; }
+.btn { @apply inline-flex items-center rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 cursor-pointer; }
+.btn-primary { @apply border-indigo-600 bg-indigo-600 text-white hover:bg-indigo-700; }
+.input { @apply w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm focus:border-indigo-500 focus:outline-none; }
+.card { @apply rounded-lg border border-slate-200 bg-white; }
+.label { @apply mb-1 block text-xs font-medium text-slate-500; }
