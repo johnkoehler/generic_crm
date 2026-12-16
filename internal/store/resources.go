@@ -197,17 +197,129 @@ func (s *Store) ConvertLead(id string) (model.Contact, model.Deal, error) {
 	return contact, deal, nil
 }
 
+// ---- organisations ----
+
+const organisationCols = `id, name, website, phone, industry, updated_at`
+
+func scanOrganisation(rs rowScanner) (o model.Organisation, err error) {
+	var web, phone, industry sql.NullString
+	if err = rs.Scan(&o.ID, &o.Name, &web, &phone, &industry, &o.UpdatedAt); err != nil {
+		return o, notFound(err)
+	}
+	o.Website, o.Phone, o.Industry = web.String, phone.String, industry.String
+	return o, nil
+}
+
+func (s *Store) ListOrganisations(since *time.Time, limit, offset int) ([]model.Organisation, error) {
+	return listRows(s.db, organisationCols, "organisations", "created_at", since, limit, offset, scanOrganisation)
+}
+
+func (s *Store) GetOrganisation(id string) (model.Organisation, error) {
+	return getRow(s.db, organisationCols, "organisations", id, scanOrganisation)
+}
+
+func validateOrganisation(o *model.Organisation) error {
+	o.Name = strings.TrimSpace(o.Name)
+	if o.Name == "" {
+		return invalid("name is required")
+	}
+	return nil
+}
+
+func insertOrganisation(q querier, o model.Organisation, createdAt string) error {
+	_, err := q.Exec(`INSERT INTO organisations (id, name, website, phone, industry, created_at, updated_at) VALUES (?,?,?,?,?,?,?)`,
+		o.ID, o.Name, nullable(o.Website), nullable(o.Phone), nullable(o.Industry), createdAt, o.UpdatedAt)
+	return err
+}
+
+func (s *Store) CreateOrganisation(o model.Organisation) (model.Organisation, error) {
+	if err := validateOrganisation(&o); err != nil {
+		return o, err
+	}
+	o.ID, o.UpdatedAt = newID(), now()
+	if err := insertOrganisation(s.db, o, o.UpdatedAt); err != nil {
+		return o, err
+	}
+	s.notifier.Notify("created", "organisations", o.ID)
+	return o, nil
+}
+
+// UpdateOrganisation saves o. If the name changed, member contacts' company
+// is updated (and their updatedAt bumped, so pollers see them change).
+func (s *Store) UpdateOrganisation(id string, o model.Organisation) (model.Organisation, error) {
+	cur, err := s.GetOrganisation(id)
+	if err != nil {
+		return o, err
+	}
+	if err := validateOrganisation(&o); err != nil {
+		return o, err
+	}
+	o.ID, o.UpdatedAt = id, now()
+	var renamed []string
+	err = s.inTx(func(tx *sql.Tx) error {
+		if _, err := tx.Exec(`UPDATE organisations SET name=?, website=?, phone=?, industry=?, updated_at=? WHERE id=?`,
+			o.Name, nullable(o.Website), nullable(o.Phone), nullable(o.Industry), o.UpdatedAt, id); err != nil {
+			return err
+		}
+		if o.Name == cur.Name {
+			return nil
+		}
+		rows, err := tx.Query(`SELECT id FROM contacts WHERE organisation_id = ?`, id)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var cid string
+			if err := rows.Scan(&cid); err != nil {
+				rows.Close()
+				return err
+			}
+			renamed = append(renamed, cid)
+		}
+		rows.Close()
+		_, err = tx.Exec(`UPDATE contacts SET company = ?, updated_at = ? WHERE organisation_id = ?`, o.Name, o.UpdatedAt, id)
+		return err
+	})
+	if err != nil {
+		return o, err
+	}
+	s.notifier.Notify("updated", "organisations", id)
+	for _, cid := range renamed {
+		s.notifier.Notify("updated", "contacts", cid)
+	}
+	return o, nil
+}
+
+// DeleteOrganisation refuses (ErrConflict) while contacts still belong to it.
+func (s *Store) DeleteOrganisation(id string) error {
+	err := s.inTx(func(tx *sql.Tx) error {
+		var n int
+		if err := tx.QueryRow(`SELECT COUNT(*) FROM contacts WHERE organisation_id = ?`, id).Scan(&n); err != nil {
+			return err
+		}
+		if n > 0 {
+			return ErrConflict
+		}
+		return deleteRow(tx, "organisations", id)
+	})
+	if err != nil {
+		return err
+	}
+	s.notifier.Notify("deleted", "organisations", id)
+	return nil
+}
+
 // ---- contacts ----
 
-const contactCols = `id, name, email, phone, company, notes, last_contacted_at, updated_at`
+const contactCols = `id, name, email, phone, company, organisation_id, notes, last_contacted_at, updated_at`
 
 func scanContact(rs rowScanner) (c model.Contact, err error) {
-	var phone, last sql.NullString
+	var phone, last, org sql.NullString
 	var notes string
-	if err = rs.Scan(&c.ID, &c.Name, &c.Email, &phone, &c.Company, &notes, &last, &c.UpdatedAt); err != nil {
+	if err = rs.Scan(&c.ID, &c.Name, &c.Email, &phone, &c.Company, &org, &notes, &last, &c.UpdatedAt); err != nil {
 		return c, notFound(err)
 	}
-	c.Phone, c.LastContactedAt = phone.String, last.String
+	c.Phone, c.LastContactedAt, c.OrganisationID = phone.String, last.String, org.String
 	if json.Unmarshal([]byte(notes), &c.Notes) != nil || c.Notes == nil {
 		c.Notes = []string{}
 	}
@@ -226,10 +338,22 @@ func contactByEmail(q querier, email string) (model.Contact, error) {
 	return scanContact(q.QueryRow(`SELECT `+contactCols+` FROM contacts WHERE email = ? COLLATE NOCASE`, email))
 }
 
-func validateContact(c *model.Contact) error {
+// validateContact normalises c. When it belongs to an organisation, company
+// is set to that organisation's name, so the two never disagree.
+func validateContact(q querier, c *model.Contact) error {
 	c.Name, c.Email = strings.TrimSpace(c.Name), strings.TrimSpace(c.Email)
 	if c.Name == "" || c.Email == "" {
 		return invalid("name and email are required")
+	}
+	if c.OrganisationID != "" {
+		org, err := getRow(q, organisationCols, "organisations", c.OrganisationID, scanOrganisation)
+		if err == ErrNotFound {
+			return invalid("organisationId %q does not exist", c.OrganisationID)
+		}
+		if err != nil {
+			return err
+		}
+		c.Company = org.Name
 	}
 	if c.Notes == nil {
 		c.Notes = []string{}
@@ -246,8 +370,8 @@ func validateContact(c *model.Contact) error {
 
 func insertContact(q querier, c model.Contact, createdAt string) error {
 	notes, _ := json.Marshal(c.Notes)
-	_, err := q.Exec(`INSERT INTO contacts (id, name, email, phone, company, notes, last_contacted_at, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)`,
-		c.ID, c.Name, c.Email, nullable(c.Phone), c.Company, string(notes), nullable(c.LastContactedAt), createdAt, c.UpdatedAt)
+	_, err := q.Exec(`INSERT INTO contacts (id, name, email, phone, company, organisation_id, notes, last_contacted_at, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)`,
+		c.ID, c.Name, c.Email, nullable(c.Phone), c.Company, nullable(c.OrganisationID), string(notes), nullable(c.LastContactedAt), createdAt, c.UpdatedAt)
 	if isUniqueErr(err) {
 		return ErrDuplicate
 	}
@@ -255,11 +379,11 @@ func insertContact(q querier, c model.Contact, createdAt string) error {
 }
 
 func (s *Store) CreateContact(c model.Contact) (model.Contact, error) {
-	if err := validateContact(&c); err != nil {
-		return c, err
-	}
 	c.ID, c.UpdatedAt = newID(), now()
 	err := s.inTx(func(tx *sql.Tx) error {
+		if err := validateContact(tx, &c); err != nil {
+			return err
+		}
 		if err := insertContact(tx, c, c.UpdatedAt); err != nil {
 			return err
 		}
@@ -276,14 +400,14 @@ func (s *Store) UpdateContact(id string, c model.Contact) (model.Contact, error)
 	if _, err := s.GetContact(id); err != nil {
 		return c, err
 	}
-	if err := validateContact(&c); err != nil {
-		return c, err
-	}
 	c.ID, c.UpdatedAt = id, now()
-	notes, _ := json.Marshal(c.Notes)
 	err := s.inTx(func(tx *sql.Tx) error {
-		_, err := tx.Exec(`UPDATE contacts SET name=?, email=?, phone=?, company=?, notes=?, last_contacted_at=?, updated_at=? WHERE id=?`,
-			c.Name, c.Email, nullable(c.Phone), c.Company, string(notes), nullable(c.LastContactedAt), c.UpdatedAt, id)
+		if err := validateContact(tx, &c); err != nil {
+			return err
+		}
+		notes, _ := json.Marshal(c.Notes)
+		_, err := tx.Exec(`UPDATE contacts SET name=?, email=?, phone=?, company=?, organisation_id=?, notes=?, last_contacted_at=?, updated_at=? WHERE id=?`,
+			c.Name, c.Email, nullable(c.Phone), c.Company, nullable(c.OrganisationID), string(notes), nullable(c.LastContactedAt), c.UpdatedAt, id)
 		if isUniqueErr(err) {
 			return ErrDuplicate
 		}
@@ -736,6 +860,9 @@ func (s *Store) State() (model.State, error) {
 	var st model.State
 	var err error
 	if st.Leads, err = s.ListLeads(nil, 0, 0); err != nil {
+		return st, err
+	}
+	if st.Organisations, err = s.ListOrganisations(nil, 0, 0); err != nil {
 		return st, err
 	}
 	if st.Contacts, err = s.ListContacts(nil, 0, 0); err != nil {

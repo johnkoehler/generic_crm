@@ -54,7 +54,7 @@ plus `GET /api/state`, `POST /api/leads/{id}/convert`,
 endpoints. All except `GET /health` need `Authorization: Bearer <API_TOKEN>`.
 
 > **Breaking change for integrations:** the API moved under `/api`, and the
-> `accounts` resource is gone (a contact's `company` is now a plain string).
+> The old `accounts` resource is gone. `organisations` replaces it: a contact may have an optional `organisationId`, and when set its `company` string mirrors the organisation's name (renaming the organisation renames its members' company). An organisation with contacts can't be deleted (409). A pre-organisations database is upgraded in place (no reseed); use "Reset demo data" to get the seeded organisations.
 
 ## Tests
 

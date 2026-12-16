@@ -249,3 +249,37 @@ func TestAdminTableBrowser(t *testing.T) {
 	}
 	call[any](t, srv, "GET", "/api/admin/tables/nope", nil, 404)
 }
+
+func TestOrganisationsCRUDAndContactLink(t *testing.T) {
+	srv := newTestServer(t)
+	if st := state(t, srv); len(st.Organisations) != 5 {
+		t.Fatalf("seed organisations = %d, want 5", len(st.Organisations))
+	}
+
+	org := call[model.Organisation](t, srv, "POST", "/api/organisations", map[string]any{"name": " Acme ", "website": "https://acme.test", "industry": "Tools"}, 201)
+	if org.ID == "" || org.Name != "Acme" || org.UpdatedAt == "" {
+		t.Fatalf("created = %+v", org)
+	}
+	call[map[string]any](t, srv, "POST", "/api/organisations", map[string]any{"name": " "}, 400)
+
+	// A contact joining an organisation takes its name as company.
+	c := call[model.Contact](t, srv, "POST", "/api/contacts", map[string]any{"name": "Wile Coyote", "email": "wile@acme.test", "company": "ignored", "organisationId": org.ID}, 201)
+	if c.OrganisationID != org.ID || c.Company != "Acme" {
+		t.Fatalf("contact = %+v", c)
+	}
+	call[map[string]any](t, srv, "POST", "/api/contacts", map[string]any{"name": "X", "email": "x@acme.test", "organisationId": "nope"}, 400)
+
+	// Renaming the organisation renames members' company and bumps them for pollers.
+	before := c.UpdatedAt
+	call[model.Organisation](t, srv, "PATCH", "/api/organisations/"+org.ID, map[string]any{"name": "Acme Inc"}, 200)
+	got := call[model.Contact](t, srv, "GET", "/api/contacts/"+c.ID, nil, 200)
+	if got.Company != "Acme Inc" || got.UpdatedAt <= before {
+		t.Fatalf("after rename: %+v (before %s)", got, before)
+	}
+
+	// Deleting an organisation that still has contacts is refused.
+	call[map[string]any](t, srv, "DELETE", "/api/organisations/"+org.ID, nil, 409)
+	call[map[string]any](t, srv, "DELETE", "/api/contacts/"+c.ID, nil, 204)
+	call[map[string]any](t, srv, "DELETE", "/api/organisations/"+org.ID, nil, 204)
+	call[map[string]any](t, srv, "GET", "/api/organisations/"+org.ID, nil, 404)
+}

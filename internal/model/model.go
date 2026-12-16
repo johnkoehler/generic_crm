@@ -14,12 +14,24 @@ type Lead struct {
 	UpdatedAt string `json:"updatedAt"`
 }
 
+// Organisation is a company contacts can belong to. A contact's `company`
+// string always mirrors its organisation's name when organisationId is set.
+type Organisation struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Website   string `json:"website,omitempty"`
+	Phone     string `json:"phone,omitempty"`
+	Industry  string `json:"industry,omitempty"`
+	UpdatedAt string `json:"updatedAt"`
+}
+
 type Contact struct {
 	ID              string   `json:"id"`
 	Name            string   `json:"name"`
 	Email           string   `json:"email"`
 	Phone           string   `json:"phone,omitempty"`
 	Company         string   `json:"company"`
+	OrganisationID  string   `json:"organisationId,omitempty"`
 	Notes           []string `json:"notes"` // "<RFC3339 timestamp>|<text>"
 	LastContactedAt string   `json:"lastContactedAt,omitempty"`
 	UpdatedAt       string   `json:"updatedAt"`
@@ -62,11 +74,12 @@ type EmailMessage struct {
 
 // State is the whole dataset, returned by GET /api/state for the UI.
 type State struct {
-	Leads      []Lead         `json:"leads"`
-	Contacts   []Contact      `json:"contacts"`
-	Deals      []Deal         `json:"deals"`
-	Activities []Activity     `json:"activities"`
-	Emails     []EmailMessage `json:"emails"`
+	Leads         []Lead         `json:"leads"`
+	Organisations []Organisation `json:"organisations"`
+	Contacts      []Contact      `json:"contacts"`
+	Deals         []Deal         `json:"deals"`
+	Activities    []Activity     `json:"activities"`
+	Emails        []EmailMessage `json:"emails"`
 }
 
 var (

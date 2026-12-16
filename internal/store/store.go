@@ -53,7 +53,7 @@ type rowScanner interface {
 	Scan(dest ...any) error
 }
 
-const schemaVersion = 2
+const schemaVersion = 3
 
 const schema = `
 CREATE TABLE IF NOT EXISTS leads (
@@ -66,12 +66,22 @@ CREATE TABLE IF NOT EXISTS leads (
 	created_at TEXT NOT NULL,
 	updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS organisations (
+	id TEXT PRIMARY KEY,
+	name TEXT NOT NULL,
+	website TEXT,
+	phone TEXT,
+	industry TEXT,
+	created_at TEXT NOT NULL,
+	updated_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS contacts (
 	id TEXT PRIMARY KEY,
 	name TEXT NOT NULL,
 	email TEXT NOT NULL COLLATE NOCASE,
 	phone TEXT,
 	company TEXT NOT NULL DEFAULT '',
+	organisation_id TEXT REFERENCES organisations(id),
 	notes TEXT NOT NULL DEFAULT '[]', -- JSON array of "<timestamp>|<text>"
 	last_contacted_at TEXT,
 	created_at TEXT NOT NULL,
@@ -116,7 +126,7 @@ CREATE TABLE IF NOT EXISTS emails (
 `
 
 // domainTables lists the tables wiped by ResetDemoData (children first).
-var domainTables = []string{"emails", "activities", "deals", "contacts", "leads"}
+var domainTables = []string{"emails", "activities", "deals", "contacts", "organisations", "leads"}
 
 // Open migrates the database to the current schema and returns a ready Store.
 // db should already be configured with SetMaxOpenConns(1).
@@ -137,6 +147,11 @@ func Open(db *sql.DB, notifier Notifier) (*Store, error) {
 	}
 	if ver >= schemaVersion {
 		return s, nil
+	}
+	if ver == 2 {
+		// v3 adds organisations. Existing data is kept as is (no reseed); use
+		// "Reset demo data" to get the seeded organisations.
+		return s, upgradeV2ToV3(db)
 	}
 
 	tx, err := db.Begin()
@@ -408,4 +423,29 @@ func (s *Store) TableRows(table string) (TableData, error) {
 		data.Rows = append(data.Rows, vals)
 	}
 	return data, rows.Err()
+}
+
+// upgradeV2ToV3 adds the organisations table and contacts.organisation_id.
+func upgradeV2ToV3(db *sql.DB) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(schema); err != nil { // creates organisations (IF NOT EXISTS)
+		return err
+	}
+	var has int
+	if err := tx.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('contacts') WHERE name = 'organisation_id'`).Scan(&has); err != nil {
+		return err
+	}
+	if has == 0 {
+		if _, err := tx.Exec(`ALTER TABLE contacts ADD COLUMN organisation_id TEXT REFERENCES organisations(id)`); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.Exec(`PRAGMA user_version = 3`); err != nil {
+		return err
+	}
+	return tx.Commit()
 }

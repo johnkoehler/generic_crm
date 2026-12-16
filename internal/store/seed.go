@@ -33,12 +33,26 @@ func seed(q querier) error {
 		}
 	}
 
+	orgs := []model.Organisation{
+		{ID: "o1", Name: "Ministry of Magic", Website: "https://ministryofmagic.org", Industry: "Government"},
+		{ID: "o2", Name: "Hogwarts", Website: "https://hogwarts.edu", Industry: "Education"},
+		{ID: "o3", Name: "The Quibbler", Website: "https://thequibbler.com", Industry: "Media"},
+		{ID: "o4", Name: "Malfoy Manor", Industry: "Real Estate"},
+		{ID: "o5", Name: "Ollivanders", Website: "https://ollivanders.com", Phone: "555-0150", Industry: "Retail"},
+	}
+	for _, o := range orgs {
+		o.UpdatedAt = ts
+		if err := insertOrganisation(q, o, ts); err != nil {
+			return err
+		}
+	}
+
 	contacts := []model.Contact{
-		{ID: "c1", Name: "Hermione Granger", Email: "hermione@ministryofmagic.org", Phone: "555-0101", Company: "Ministry of Magic", Notes: []string{at(-6, 10) + "|Prefers owl post over calls. Read the whole contract twice."}, LastContactedAt: at(-4, 9)},
-		{ID: "c2", Name: "Albus Dumbledore", Email: "albus@hogwarts.edu", Phone: "555-0102", Company: "Hogwarts", Notes: []string{}, LastContactedAt: at(-10, 9)},
-		{ID: "c3", Name: "Luna Lovegood", Email: "luna@thequibbler.com", Phone: "555-0103", Company: "The Quibbler", Notes: []string{at(-7, 14) + "|Budget approval due end of term."}, LastContactedAt: at(-2, 9)},
-		{ID: "c4", Name: "Lucius Malfoy", Email: "lucius@malfoymanor.com", Company: "Malfoy Manor", Notes: []string{}},
-		{ID: "c5", Name: "Garrick Ollivander", Email: "garrick@ollivanders.com", Phone: "555-0105", Company: "Ollivanders", Notes: []string{}, LastContactedAt: at(-20, 9)},
+		{ID: "c1", OrganisationID: "o1", Name: "Hermione Granger", Email: "hermione@ministryofmagic.org", Phone: "555-0101", Company: "Ministry of Magic", Notes: []string{at(-6, 10) + "|Prefers owl post over calls. Read the whole contract twice."}, LastContactedAt: at(-4, 9)},
+		{ID: "c2", OrganisationID: "o2", Name: "Albus Dumbledore", Email: "albus@hogwarts.edu", Phone: "555-0102", Company: "Hogwarts", Notes: []string{}, LastContactedAt: at(-10, 9)},
+		{ID: "c3", OrganisationID: "o3", Name: "Luna Lovegood", Email: "luna@thequibbler.com", Phone: "555-0103", Company: "The Quibbler", Notes: []string{at(-7, 14) + "|Budget approval due end of term."}, LastContactedAt: at(-2, 9)},
+		{ID: "c4", OrganisationID: "o4", Name: "Lucius Malfoy", Email: "lucius@malfoymanor.com", Company: "Malfoy Manor", Notes: []string{}},
+		{ID: "c5", OrganisationID: "o5", Name: "Garrick Ollivander", Email: "garrick@ollivanders.com", Phone: "555-0105", Company: "Ollivanders", Notes: []string{}, LastContactedAt: at(-20, 9)},
 	}
 	for _, c := range contacts {
 		c.UpdatedAt = ts

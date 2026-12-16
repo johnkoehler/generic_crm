@@ -61,6 +61,7 @@ func (s *Server) routes() {
 
 	// Entities: GET list (?updated_since=&limit=&offset=), GET/PATCH/PUT/DELETE by id, POST.
 	register(s, "leads", s.store.ListLeads, s.store.GetLead, s.store.CreateLead, s.store.UpdateLead, s.store.DeleteLead)
+	register(s, "organisations", s.store.ListOrganisations, s.store.GetOrganisation, s.store.CreateOrganisation, s.store.UpdateOrganisation, s.store.DeleteOrganisation)
 	register(s, "contacts", s.store.ListContacts, s.store.GetContact, s.store.CreateContact, s.store.UpdateContact, s.store.DeleteContact)
 	register(s, "deals", s.store.ListDeals, s.store.GetDeal, s.store.CreateDeal, s.store.UpdateDeal, s.store.DeleteDeal)
 	register(s, "activities", s.store.ListActivities, s.store.GetActivity, s.store.CreateActivity, s.store.UpdateActivity, s.store.DeleteActivity)

@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	_ "modernc.org/sqlite"
+
+	"mockcrm/internal/model"
 )
 
 // A database from the original accounts/contacts/deals version is upgraded
@@ -68,5 +70,43 @@ func TestMigratesLegacyDatabase(t *testing.T) {
 	after, _ := s2.State()
 	if len(before.Contacts) != len(after.Contacts) || len(before.Deals) != len(after.Deals) {
 		t.Fatal("reopen changed data")
+	}
+}
+
+// A v2 database (no organisations) is upgraded in place without reseeding.
+func TestUpgradesV2AddsOrganisations(t *testing.T) {
+	db, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.SetMaxOpenConns(1)
+	defer db.Close()
+	for _, q := range []string{
+		`CREATE TABLE contacts (id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL COLLATE NOCASE, phone TEXT, company TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '[]', last_contacted_at TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
+		`INSERT INTO contacts VALUES ('k1','Old Timer','old@x.test',NULL,'Old Co','[]',NULL,'2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z')`,
+		`PRAGMA user_version = 2`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatalf("setup %q: %v", q, err)
+		}
+	}
+	s, err := Open(db, nil)
+	if err != nil {
+		t.Fatalf("open/upgrade: %v", err)
+	}
+	c, err := s.GetContact("k1")
+	if err != nil || c.Company != "Old Co" || c.OrganisationID != "" {
+		t.Fatalf("existing contact: %+v %v", c, err)
+	}
+	if st, _ := s.State(); len(st.Contacts) != 1 || len(st.Organisations) != 0 {
+		t.Fatalf("must not reseed: %d contacts, %d organisations", len(st.Contacts), len(st.Organisations))
+	}
+	if _, err := s.CreateOrganisation(model.Organisation{Name: "New Org"}); err != nil {
+		t.Fatal(err)
+	}
+	var v int
+	_ = db.QueryRow(`PRAGMA user_version`).Scan(&v)
+	if v != 3 {
+		t.Fatalf("user_version = %d", v)
 	}
 }
