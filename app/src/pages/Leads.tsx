@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { useStore } from '../store';
 import { LEAD_STATUSES, type Lead } from '../types';
-import { fmtDate } from '../lib';
+import { fmtDate, randomLead } from '../lib';
 import { Empty, PageHeader } from '../components/ui';
 
 export default function Leads() {
-  const { leads, setLeadStatus, convertLead } = useStore();
+  const { leads, setLeadStatus, convertLead, addLead } = useStore();
   const [filter, setFilter] = useState<'All' | Lead['status']>('All');
   const [notice, setNotice] = useState('');
   const shown = leads.filter((l) => filter === 'All' || l.status === filter);
@@ -17,6 +17,7 @@ export default function Leads() {
           <option>All</option>
           {LEAD_STATUSES.map((s) => <option key={s}>{s}</option>)}
         </select>
+        <button className="btn btn-primary" onClick={() => addLead(randomLead())}>+ Generate Lead</button>
       </PageHeader>
 
       {notice && <div className="mb-3 rounded-md bg-green-50 px-3 py-2 text-sm text-green-700">{notice}</div>}

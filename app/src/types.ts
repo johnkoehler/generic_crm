@@ -73,4 +73,4 @@ export const STAGE_PROBABILITY: Record<DealStage, number> = {
   Won: 1,
   Lost: 0,
 };
-export const OWNERS = ['Alice Chen', 'Ben Ortiz', 'Priya Nair'];
+export const OWNERS = ['Harry Potter', 'Ron Weasley', 'Ginny Weasley'];

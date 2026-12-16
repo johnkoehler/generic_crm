@@ -141,7 +141,7 @@ func TestConvertLeadReusesContactAndRemovesLead(t *testing.T) {
 	srv := newTestServer(t)
 	before := state(t, srv)
 
-	// l6 shares priya@acme.com with an existing contact.
+	// l6 shares hermione@ministryofmagic.org with an existing contact.
 	res := call[struct {
 		Contact model.Contact `json:"contact"`
 		Deal    model.Deal    `json:"deal"`
@@ -162,14 +162,14 @@ func TestConvertLeadReusesContactAndRemovesLead(t *testing.T) {
 func TestEmailAutoAssociation(t *testing.T) {
 	srv := newTestServer(t)
 
-	// priya@acme.com is contact c1, whose open deal is d1 (Negotiation).
-	in := call[model.EmailMessage](t, srv, "POST", "/api/emails", map[string]any{"from": "Priya@Acme.com", "to": model.Me, "subject": "hi", "body": "b"}, 201)
+	// hermione@ministryofmagic.org is contact c1, whose open deal is d1 (Negotiation).
+	in := call[model.EmailMessage](t, srv, "POST", "/api/emails", map[string]any{"from": "Hermione@MinistryOfMagic.org", "to": model.Me, "subject": "hi", "body": "b"}, 201)
 	if in.ContactID != "c1" || in.DealID != "d1" || in.Direction != "inbound" {
 		t.Fatalf("inbound not associated: %+v", in)
 	}
 
 	// Sending marks the contact as contacted.
-	out := call[model.EmailMessage](t, srv, "POST", "/api/emails", map[string]any{"from": model.Me, "to": "james@globex.com", "subject": "s", "body": "b"}, 201)
+	out := call[model.EmailMessage](t, srv, "POST", "/api/emails", map[string]any{"from": model.Me, "to": "albus@hogwarts.edu", "subject": "s", "body": "b"}, 201)
 	if out.ContactID != "c2" || out.Direction != "outbound" {
 		t.Fatalf("outbound not associated: %+v", out)
 	}
@@ -196,8 +196,8 @@ func TestEmailAutoAssociation(t *testing.T) {
 
 func TestNewContactAdoptsUnmatchedEmails(t *testing.T) {
 	srv := newTestServer(t)
-	// Seed email e4 is from stranger@unknown.dev and unmatched.
-	c := call[model.Contact](t, srv, "POST", "/api/contacts", map[string]any{"name": "Stranger", "email": "stranger@unknown.dev"}, 201)
+	// Seed email e4 is from gilderoy@lockhartenterprises.com and unmatched.
+	c := call[model.Contact](t, srv, "POST", "/api/contacts", map[string]any{"name": "Stranger", "email": "gilderoy@lockhartenterprises.com"}, 201)
 	e := call[model.EmailMessage](t, srv, "GET", "/api/emails/e4", nil, 200)
 	if e.ContactID != c.ID {
 		t.Fatalf("e4 should attach to the new contact, got %q", e.ContactID)

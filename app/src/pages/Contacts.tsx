@@ -2,10 +2,11 @@ import { useState } from 'react';
 import { useStore } from '../store';
 import { fmtDate, fmtDateTime, money, parseNote } from '../lib';
 import type { Contact } from '../types';
-import { Badge, Drawer, Empty, PageHeader, Section } from '../components/ui';
+import { Badge, Drawer, Empty, Field, Modal, PageHeader, Section } from '../components/ui';
 
 export default function Contacts() {
   const { contacts } = useStore();
+  const [creating, setCreating] = useState(false);
   const [q, setQ] = useState('');
   const [openId, setOpenId] = useState<string>();
   const term = q.trim().toLowerCase();
@@ -16,6 +17,7 @@ export default function Contacts() {
     <div>
       <PageHeader title="Contacts">
         <input className="input w-64" placeholder="Search name, email, company…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <button className="btn btn-primary" onClick={() => setCreating(true)}>+ New Contact</button>
       </PageHeader>
       <div className="card overflow-hidden">
         <table className="w-full text-left text-sm">
@@ -36,6 +38,7 @@ export default function Contacts() {
         </table>
         {shown.length === 0 && <div className="p-4"><Empty>No contacts found.</Empty></div>}
       </div>
+      {creating && <NewContact onClose={() => setCreating(false)} />}
       {open && <ContactDrawer contact={open} onClose={() => setOpenId(undefined)} />}
     </div>
   );
@@ -104,5 +107,32 @@ function ContactDrawer({ contact, onClose }: { contact: Contact; onClose: () => 
         )}
       </Section>
     </Drawer>
+  );
+}
+
+function NewContact({ onClose }: { onClose: () => void }) {
+  const { addContact } = useStore();
+  const [f, setF] = useState({ name: '', email: '', company: '', phone: '' });
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
+  return (
+    <Modal title="New Contact" onClose={onClose}>
+      <form
+        className="space-y-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          addContact({ ...f, phone: f.phone || undefined });
+          onClose();
+        }}
+      >
+        <Field label="Name"><input className="input" required autoFocus value={f.name} onChange={set('name')} /></Field>
+        <Field label="Email"><input className="input" type="email" required value={f.email} onChange={set('email')} /></Field>
+        <Field label="Company"><input className="input" required value={f.company} onChange={set('company')} /></Field>
+        <Field label="Phone"><input className="input" value={f.phone} onChange={set('phone')} /></Field>
+        <div className="flex justify-end gap-2 pt-1">
+          <button type="button" className="btn" onClick={onClose}>Cancel</button>
+          <button className="btn btn-primary">Create</button>
+        </div>
+      </form>
+    </Modal>
   );
 }

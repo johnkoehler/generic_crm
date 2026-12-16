@@ -42,7 +42,16 @@ export default function App() {
   return (
     <div className="flex h-screen">
       <nav className="flex w-52 shrink-0 flex-col border-r border-slate-200 bg-white p-3">
-        <div className="mb-4 px-2 text-sm font-bold tracking-tight">Generic CRM</div>
+        <div className="mb-4 flex items-center gap-2 px-2">
+          <svg viewBox="0 0 32 32" className="h-7 w-7 shrink-0" aria-hidden="true">
+            <rect width="32" height="32" rx="7" className="fill-indigo-600" />
+            <g fill="#fff"><circle cx="16" cy="12" r="4.5" /><path d="M7 25c0-5 4-7.5 9-7.5s9 2.5 9 7.5z" /></g>
+          </svg>
+          <div className="leading-tight">
+            <div className="text-sm font-bold tracking-tight">Generic CRM</div>
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Mock · source system</div>
+          </div>
+        </div>
         <div className="flex flex-col gap-0.5">
           {NAV.map(([to, label]) => (
             <NavLink

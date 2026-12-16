@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api, ApiError } from './api';
-import type { Activity, Deal, DealStage, Lead, State } from './types';
+import type { Activity, Contact, Deal, DealStage, Lead, State } from './types';
 
 export const ME = 'me@crm.local';
 const EMPTY: State = { leads: [], contacts: [], deals: [], activities: [], emails: [] };
@@ -10,6 +10,8 @@ type Status = 'loading' | 'ready' | 'unauthorized' | 'error';
 type Actions = {
   resetDemoData: () => void;
   addDeal: (d: Pick<Deal, 'title' | 'value' | 'contactId' | 'owner' | 'expectedCloseDate'>) => void;
+  addLead: (l: Pick<Lead, 'name' | 'company' | 'email' | 'source' | 'status'>) => void;
+  addContact: (c: Pick<Contact, 'name' | 'email' | 'company'> & { phone?: string }) => void;
   moveDeal: (id: string, stage: DealStage) => void;
   setLeadStatus: (id: string, status: Lead['status']) => void;
   convertLead: (id: string) => void;
@@ -66,6 +68,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return {
       resetDemoData: () => run(() => api('/admin/reset', 'POST')),
       addDeal: (d) => run(() => api('/deals', 'POST', d)),
+      addLead: (l) => run(() => api('/leads', 'POST', l)),
+      addContact: (c) => run(() => api('/contacts', 'POST', c)),
       moveDeal: (id, stage) => run(() => api(`/deals/${id}`, 'PATCH', { stage }), patchDeal(id, { stage })),
       setLeadStatus: (id, status) =>
         run(() => api(`/leads/${id}`, 'PATCH', { status }), (s) => ({ ...s, leads: s.leads.map((l) => (l.id === id ? { ...l, status } : l)) })),
